@@ -420,11 +420,21 @@ async function listarOrdenes(env, estado) {
   }));
 }
 
+// v7.1: solo registros físicos independientes; no tocar cobros, pedidos ni créditos.
+function ventaAnulable(v) {
+  const modo = normalizar(v.metodo_pago);
+  const categoria = normalizar(v.categoria), producto = normalizar(v.producto), nota = normalizar(v.nota);
+  return normalizar(v.canal) === "fisica" &&
+    ["efectivo usd", "pago movil", "punto de venta", "efectivo bs", "transferencia", "zelle", "binance"].includes(modo) &&
+    !/(cashea|fiado)/.test(categoria) && !/^(cobro fiado|cobro cashea)/.test(producto) &&
+    !/^(fiado cobrado id|inicial cashea id|cashea cobrado)/.test(nota);
+}
+
 async function listarVentas(env) {
   const f = await todos(env, "SELECT rowid AS _rid, * FROM ventas WHERE lower(trim(COALESCE(metodo_pago,''))) != 'fiado' ORDER BY fecha DESC LIMIT 400");
   return f.map((v) => ({ fecha: v.fecha, producto: v.producto || "", categoria: v.categoria || "", precio: v.precio || 0,
     id: v._rid, idVenta: v._rid, correo: v.correo_cliente || "", canal: v.canal || "", precioBs: v.precio_bs === null ? "" : v.precio_bs,
-    tasaBs: v.tasa_bs === null ? "" : v.tasa_bs, nota: v.nota || "", metodoPago: v.metodo_pago || "" }));
+    tasaBs: v.tasa_bs === null ? "" : v.tasa_bs, nota: v.nota || "", metodoPago: v.metodo_pago || "", anulable: ventaAnulable(v) }));
 }
 
 async function listarFiados(env) {
@@ -601,7 +611,12 @@ async function ventaFisica(env, datos) {
     const nombreItem = String(it.nombre || it.producto || "").trim();
     if (!nombreItem) return;
     const c = entero(it.cantidad, 1, 999, 1);
-    const precioLinea = redondear2(dinero(it.precio || it.precioUnitario || it.precioFinal) * c);
+    let precioLinea = redondear2(dinero(it.precio || it.precioUnitario || it.precioFinal) * c);
+    if (datos.totalAjustado === true) {
+      const raw = String(it.precioLinea ?? "");
+      if (!/^\d{1,6}(?:\.\d{1,2})?$/.test(raw)) throw new Error("Importe de línea ajustado inválido");
+      precioLinea = dinero(raw);
+    }
     totalPiezas += c; totalVenta += precioLinea;
     const nom = limpiar(nombreItem, 120);
     nombresItems.push(nom + (c > 1 ? " (x" + c + ")" : ""));
@@ -611,6 +626,13 @@ async function ventaFisica(env, datos) {
   });
   if (totalPiezas === 0) throw new Error("Ninguna prenda válida para registrar");
   totalVenta = redondear2(totalVenta);
+  if (datos.totalAjustado === true) {
+    const raw = String(datos.precio ?? "");
+    if (!/^\d{1,6}(?:\.\d{1,2})?$/.test(raw) || dinero(raw) <= 0 ||
+      Math.round(dinero(raw) * 100) !== Math.round(totalVenta * 100)) {
+      throw new Error("El importe final no coincide con las líneas ajustadas");
+    }
+  }
 
   const esCashea = !esFiado && metodoPago.toLowerCase() === "cashea";
   let inicial = 0, conPlan = false;
@@ -705,6 +727,34 @@ async function editarVenta(env, datos) {
     .bind(producto, precio, precioBs, id).run();
   if (!r.meta || !r.meta.changes) throw new Error("No se pudo actualizar la venta");
   return { ok: true, idVenta: id, mensaje: "Venta actualizada" };
+}
+
+// Guarda una copia exacta del registro antes de eliminarlo. La copia y el borrado
+// forman un mismo batch transaccional. No deduce ni repone stock sin trazabilidad.
+async function eliminarVenta(env, datos) {
+  const id = Number(datos.idVenta);
+  const motivo = limpiar(datos.motivo, 151);
+  if (!Number.isSafeInteger(id) || id <= 0 || motivo.length < 3 || motivo.length > 150)
+    throw new Error("ID o motivo de anulación inválido");
+  const v = await primero(env, "SELECT rowid AS _rid, * FROM ventas WHERE rowid = ?1", id);
+  if (!v) throw new Error("Registro no encontrado; actualiza el historial");
+  if (!ventaAnulable(v)) throw new Error("Solo se pueden eliminar ventas físicas independientes");
+  if (String(datos.fecha ?? "") !== String(v.fecha ?? "") ||
+      String(datos.producto ?? "") !== String(v.producto ?? "") ||
+      !Number.isFinite(Number(datos.precio)) || Number(datos.precio) !== Number(v.precio))
+    throw new Error("El registro cambió; actualiza el historial antes de eliminar");
+  const operacion = crypto.randomUUID();
+  const campos = ["fecha","producto","categoria","precio","correo_cliente","canal","precio_bs","tasa_bs","nota","metodo_pago"];
+  const condicion = campos.map((c,i)=>c+" IS ?"+(i+7)).join(" AND ");
+  const valores = campos.map(c=>v[c] ?? null);
+  const resultados = await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ventas_anuladas (operacion TEXT PRIMARY KEY, id_venta INTEGER NOT NULL, fecha_anulacion TEXT NOT NULL, motivo TEXT NOT NULL, registro_json TEXT NOT NULL)"),
+    env.DB.prepare("INSERT INTO ventas_anuladas (operacion,id_venta,fecha_anulacion,motivo,registro_json) SELECT ?1,?2,?3,?4,?5 FROM ventas WHERE rowid = ?6 AND "+condicion)
+      .bind(operacion,id,ahora(),motivo,JSON.stringify(v),id,...valores),
+    env.DB.prepare("DELETE FROM ventas WHERE rowid = ?1 AND EXISTS (SELECT 1 FROM ventas_anuladas WHERE operacion = ?2 AND id_venta = ?1)").bind(id,operacion)
+  ]);
+  if (resultados[2]?.meta?.changes !== 1) throw new Error("El registro no se eliminó; actualiza el historial");
+  return {ok:true,idVenta:id,mensaje:"Venta anulada. Revisa el stock si corresponde."};
 }
 
 async function agregarGasto(env, datos) {
@@ -867,6 +917,7 @@ export async function despacharAdmin(env, accion, datos) {
     case "ventaFisicaLote": return await ventaFisica(env, datos);
     case "marcarFiadoPagado": return await marcarFiadoPagado(env, datos);
     case "editarVenta": return await editarVenta(env, datos);
+    case "eliminarVenta": return await eliminarVenta(env, datos);
     case "agregarGasto": return await agregarGasto(env, datos);
     case "eliminarGasto": return await eliminarGasto(env, datos);
     case "vaciarVentas": return await vaciarVentas(env);
