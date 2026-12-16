@@ -137,57 +137,8 @@
         else if (typeof refrescarManual === 'function') refrescarManual();
     };
 
-    /* ---------- Transición "Persiana" ---------- */
-    const N = 7;
-    const persiana = document.createElement('div');
-    persiana.id = 'vsPersiana';
-    persiana.setAttribute('aria-hidden', 'true');
-    persiana.innerHTML = '<i></i><i></i><i></i><i></i><i></i><i></i><i></i>';
-    document.body.appendChild(persiana);
-    const tiras = Array.prototype.slice.call(persiana.children);
-
-    const esperar = (ps, ms) => Promise.race([Promise.all(ps), new Promise((r) => setTimeout(r, ms))]);
-    const fin = (a) => a.finished.catch(function () { });
-
-    function cubrir() {
-        persiana.classList.add('on');
-        return esperar(tiras.map((s, i) => {
-            s.style.transformOrigin = (i % 2) ? '50% 100%' : '50% 0%';
-            return fin(s.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }],
-                { duration: 100, delay: i * 11, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }));
-        }), 450);
-    }
-    function limpiarPersiana() {
-        tiras.forEach((s) => { s.getAnimations().forEach((a) => a.cancel()); s.style.transformOrigin = ''; });
-        persiana.classList.remove('on');
-    }
-    function revelar() {
-        return esperar(tiras.map((s, i) => {
-            s.style.transformOrigin = (i % 2) ? '50% 0%' : '50% 100%';
-            return fin(s.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0)' }],
-                { duration: 115, delay: (N - 1 - i) * 11, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' }));
-        }), 450).then(limpiarPersiana);
-    }
-    function entrada(k) {
-        const def = PANELES_ACCION[k];
-        const s = def && $(def.form);
-        if (!s || !s.animate) return;
-        const hijos = s.querySelectorAll('.pantalla-cuerpo > *');
-        let n = 0;
-        for (let i = 0; i < hijos.length && n < 8; i++) {
-            if (hijos[i].classList.contains('hidden')) continue;
-            hijos[i].animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }],
-                { duration: 300, delay: 30 + n * 28, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
-            n++;
-        }
-    }
-
-    /* ---------- Cambio de pantalla (UNA sola función envuelta) ---------- */
     const origMostrar = window.mostrarPantallaAccion;
-    const origAbrir = window.abrirPanelAccion;
-    let ocupado = false, hayCola = false, cola = null, bloqueo = 0;
-
-    function aplicar(n) {
+        function aplicar(n) {
         origMostrar(n);
         document.body.classList.toggle('vs-pantalla', !!n);
         try {
@@ -196,31 +147,15 @@
         } catch (e) { console.error('[VS]', e); }
     }
 
-    window.mostrarPantallaAccion = function (n) {
-        n = n || null;
-        const actual = (typeof pantallaAccionAbierta !== 'undefined') ? pantallaAccionAbierta : null;
-        if (n === actual || reducido || panel.classList.contains('hidden') || !persiana.animate) { aplicar(n); return; }
-        if (ocupado) { hayCola = true; cola = n; return; }
-        ocupado = true;
-        cubrir()
-            .then(() => { aplicar(n); if (n) entrada(n); return revelar(); })
-            .catch((e) => { console.error('[VS]', e); limpiarPersiana(); })
-            .then(() => {
-                ocupado = false;
-                if (hayCola) { const c = cola; hayCola = false; cola = null; window.mostrarPantallaAccion(c); }
-            });
-    };
-
-    // Evita que un doble toque en "Volver" retroceda dos veces
-    window.abrirPanelAccion = function () {
-        const ahora = Date.now();
-        if (ahora < bloqueo) return;
-        bloqueo = ahora + (reducido ? 150 : 400);
-        return origAbrir.apply(this, arguments);
+    window.mostrarPantallaAccion = function(n){
+        if($('vsConfirm')?.open) $('vsConfirm').close();
+        if(n==='cobros') $('cpMensaje').hidden=true;
+        aplicar(n||null);
+        document.dispatchEvent(new Event('vs:vista'));
     };
 
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
+        if (e.key !== 'Escape' || $('vsConfirm')?.open || document.querySelector('.vsx-ov')) return;
         const esc = $('scannerModalVenta');
         if (esc && !esc.classList.contains('hidden')) return;
         if (VS.lateral && $('vsLateral') && $('vsLateral').classList.contains('abierto')) { VS.lateral(false); return; }
@@ -345,18 +280,6 @@
         compactar();
     }
 
-    function pintarSaludo() {
-        const hero = document.querySelector('#panelPrincipal > section.panel > .relative');
-        if (!hero) return;
-        let p = $('vsSaludo');
-        if (!p) { p = document.createElement('div'); p.id = 'vsSaludo'; hero.insertBefore(p, hero.firstChild); }
-        const h = new Date().getHours();
-        const saludo = h < 12 ? 'Buenos días' : (h < 19 ? 'Buenas tardes' : 'Buenas noches');
-        const fecha = new Date().toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long' });
-        const html = '<p class="v4-saludo">' + esc(saludo) + '</p><p class="v4-fecha">' + esc(fecha) + '</p>';
-        if (p.innerHTML !== html) p.innerHTML = html;
-    }
-
     function pintarMensaje() {
         const d = new Date();
         const n = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
@@ -404,7 +327,7 @@
             '<div class="aviso-cuerpo"><p class="aviso-etq">' + esc(v.tipo || 'Novedad') + ' · v' + esc(v.numero) + '</p>' +
             '<p class="aviso-titulo">' + esc(v.titulo || '') + '</p><ul class="aviso-lista">' + items + '</ul></div>' +
             '<button type="button" class="aviso-x" aria-label="Cerrar aviso" onclick="VS.cerrarAviso()"><i class="fa-solid fa-xmark text-sm"></i></button>';
-        document.body.appendChild(el);
+        ($('vsInicio')||panel).appendChild(el);
         requestAnimationFrame(() => el.classList.add('on'));
     }
 
@@ -424,7 +347,7 @@
         if ($('vsBadgeVer')) { $('vsBadgeVer').textContent = v ? 'v' + v : ''; $('vsBadgeVer').style.display = v ? '' : 'none'; }
         if ($('vsVersionPie')) $('vsVersionPie').textContent = v ? 'v' + v : '';
 
-        pintarSaludo();
+        document.dispatchEvent(new Event('vs:inicio'));
         pintarMensaje();
         mostrarAviso();
     }
@@ -519,6 +442,9 @@
         let det = p.cuotas + ' cuotas semanales de <b>' + usd(p.cuota) + '</b>';
         if (p.ultima !== p.cuota) det += ' (la última de ' + usd(p.ultima) + ')';
         if (t) det += ' · ' + bs(p.cuota * t) + ' c/u';
+        let cuotas=$('vsCuotas');
+        if(!cuotas){cuotas=document.createElement('ol');cuotas.id='vsCuotas';$('cpCuotasDetalle').after(cuotas);}
+        cuotas.innerHTML=p.financiado>0?Array.from({length:p.cuotas},(_,i)=>'<li>Cuota '+(i+1)+'<b>'+usd(i===p.cuotas-1?p.ultima:p.cuota)+'</b></li>').join(''):'';
         $('cpCuotasDetalle').innerHTML = p.financiado > 0 ? det : 'Sin financiado: todo se paga de inicial.';
     }
     window.cpRender = renderPlan;   // el HTML lo llama con oninput="cpRender()"
@@ -613,7 +539,7 @@
             '<p class="rotulo mb-4"><i class="fa-solid fa-credit-card mr-1.5" style="color: var(--fucsia)"></i> Cálculo de Cashea</p>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
                 '<div><label class="etiqueta" for="csPct">Porcentaje de Cashea (%)</label>' +
-                    '<input type="number" id="csPct" step="0.5" min="1" max="60" class="campo cifra" oninput="VS.cambioCfg()"></div>' +
+                    '<input type="number" id="csPct" step="any" min="1" max="60" class="campo cifra" oninput="VS.cambioCfg()"></div>' +
                 '<div><label class="etiqueta" for="csModo">Cómo se calcula</label>' +
                     '<select id="csModo" class="campo" onchange="VS.cambioCfg()">' +
                         '<option value="neto">Cubrir el descuento (te queda el precio base)</option>' +
@@ -691,7 +617,7 @@
 
     VS.cambioCfg = function () {
         const p = parseFloat($('csPct').value);
-        if (p > 0 && p <= 60) cfg.pct = p;
+        if (p >= 1 && p <= 60) cfg.pct = p;
         cfg.modo = $('csModo').value === 'recargo' ? 'recargo' : 'neto';
         guardarCfg();
         renderPrecios();
@@ -776,102 +702,125 @@
        ====================================================================== */
     let planes = [];
 
-    const HTML_COBROS =
-        '<div class="panel p-5">' +
-            '<p class="rotulo mb-4"><i class="fa-solid fa-credit-card mr-1.5" style="color: var(--fucsia)"></i> Lo que Cashea te va a pagar</p>' +
-            '<div class="grid grid-cols-2 gap-4">' +
-                '<div><p class="text-[10px] font-bold uppercase tracking-[0.16em] mb-1.5" style="color: var(--cyan)">Te queda (neto)</p>' +
-                    '<p id="cpTotalCobrar" class="cifra-grande text-[26px]">$0.00</p><p id="cpTotalCobrarBs" class="text-[11px] cifra mt-1" style="color: var(--tenue)"></p></div>' +
-                '<div class="pl-4" style="border-left: 1px solid var(--linea)"><p class="text-[10px] font-bold uppercase tracking-[0.16em] mb-1.5" style="color: #6EE7B7">Cuota de esta semana (neto)</p>' +
-                    '<p id="cpCobroSemana" class="cifra-grande text-[26px]">$0.00</p><p id="cpCobroSemanaBs" class="text-[11px] cifra mt-1" style="color: var(--tenue)"></p></div>' +
-            '</div>' +
-            '<div id="cpDesglose" class="sub-panel p-3 mt-4 text-[11px]" style="color: var(--gris)"></div>' +
-            '<p class="text-[11px] mt-3" style="color: var(--tenue)">Planes activos: <b id="cpPlanesActivos">0</b>. Cada cobro que registres baja el saldo de esa venta.</p>' +
-        '</div><div id="cpCobrosLista" class="space-y-3"></div>';
-
-    function cuotaSiguiente(p) {
-        if (p.saldo <= 0) return 0;
-        if (p.cobros + 1 >= p.cuotas) return p.saldo;
-        return r2(Math.min(p.cuotaSugerida, p.saldo));
+    const HTML_COBROS = `
+      <section class="cs-cartera">
+        <div class="cs-balance"><div>
+          <span>Saldo neto por cobrar</span><strong id="cpTotalCobrar">—</strong><small id="cpTotalCobrarBs"></small>
+        </div><div><span>Esta semana y vencidas · neto</span><strong id="cpCobroSemana">—</strong><small id="cpCobroSemanaBs"></small></div></div>
+        <div id="cpDesglose"></div>
+      </section>
+      <div class="cs-toolbar"><h2>Planes <span id="cpPlanesActivos"></span></h2>
+        <input id="cpBuscar" type="search" class="campo" placeholder="Buscar cliente o prenda" aria-label="Buscar cliente o prenda">
+        <select id="cpEstado" aria-label="Estado del plan" class="campo">
+          <option value="todos">Todos</option><option value="activos">Activos</option><option value="pagados">Liquidados</option>
+        </select></div>
+      <p id="cpMensaje" role="status" hidden></p>
+      <div id="cpCobrosLista" aria-live="polite"></div>`;
+    let solicitud=0, enviando=false;
+    const cuotaSiguiente = p => p.saldo<=0 ? 0 : p.cobros+1>=p.cuotas ? p.saldo : r2(Math.min(p.cuotaSugerida,p.saldo));
+    const neto = n => r2((Number(n)||0)*(1-cfg.pct/100));
+    const dia = iso => {
+      const d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso)?iso+'T12:00:00-04:00':iso);
+      return iso && !isNaN(d) ? d.toLocaleDateString('es-VE',{timeZone:'America/Caracas',day:'numeric',month:'short',year:'numeric'}) : '';
+    };
+    function cardCobro(p){
+      const saldo=neto(p.saldo), activo=p.saldo>0, t=tasa();
+      const avance=p.financiado>0 ? Math.max(0,Math.min(100,Math.round(p.cobradoUSD/p.financiado*100))):100;
+      return `<article class="tarjeta cs-plan">
+        <header><div><h3>${esc(p.cliente||'Cliente')}</h3><p>${esc(p.producto||'Venta en tienda')} · ${dia(p.fecha)}</p></div>
+        <div class="cs-amount"><b>${activo?usd(saldo):'Liquidado'}</b><p>${activo?(t?bs(saldo*t)+' · ':'')+'Neto':''}</p></div></header>
+        <div class="cs-line"><b>${p.cobros} de ${p.cuotas} cuotas cobradas</b><span>${avance}%</span></div>
+        <progress value="${avance}" max="100" aria-label="Porcentaje del monto financiado cobrado"></progress>
+        ${activo?`<div class="cs-line"><span>Próxima cuota ${dia(p.proximoCobro)}</span><b>${usd(neto(cuotaSiguiente(p)))} neto</b></div>`:''}
+        <details><summary>Detalle de la venta</summary>
+        <div class="cs-line"><span>Venta · Inicial</span><b>${usd(p.total)} · ${usd(p.inicial)}</b></div>
+        <div class="cs-line"><span>Saldo bruto</span><b>${usd(p.saldo)}</b></div>
+        <div class="cs-line"><span>Comisión estimada (${pctTxt()}%)</span><b>−${usd(r2(p.saldo-saldo))}</b></div>
+        <div class="cs-line"><span>Próxima cuota bruta</span><b>${usd(cuotaSiguiente(p))}</b></div></details>
+        ${activo?`<button type="button" data-cobrar="${esc(p.idVenta)}" class="btn-marca">Registrar cobro</button>`:''}
+      </article>`;
     }
-
-    // Lo que de verdad te queda: al monto que muestra Cashea se le descuenta su porcentaje
-    function neto(n) { return r2((Number(n) || 0) * (1 - cfg.pct / 100)); }
-
-    function cardCobro(p) {
-        const t = tasa();
-        const fecha = p.fecha ? new Date(p.fecha).toLocaleDateString('es-VE', { day: '2-digit', month: 'short' }) : '';
-        const liquidado = p.saldo <= 0;
-        const pct = p.financiado > 0 ? Math.min(100, Math.round(p.cobradoUSD / p.financiado * 100)) : 100;
-        const saldoNeto = neto(p.saldo);
-        const comision = r2(p.saldo - saldoNeto);
-        const chip = liquidado
-            ? '<span class="chip chip-ok"><i class="fa-solid fa-check"></i> Liquidado</span>'
-            : '<span class="chip chip-warn">' + p.cobros + ' de ' + p.cuotas + ' cuotas cobradas</span>';
-        return '<div class="tarjeta p-4">' +
-            '<div class="flex justify-between items-start gap-3 mb-2">' +
-                '<div class="min-w-0"><p class="text-sm font-bold truncate">' + esc(p.cliente || 'Cliente') + '</p>' +
-                '<p class="text-[11px]" style="color: var(--tenue)">' + esc(fecha) + ' · ' + esc(p.producto || '') + '</p>' +
-                '<p class="text-[11px]" style="color: var(--tenue)">Inicial ' + usd(p.inicial) + ' · ' + p.cuotas + ' cuotas de ' + usd(p.cuotaSugerida) + '</p></div>' +
-                '<div class="text-right flex-shrink-0"><span class="cifra-grande text-[22px] block">' + usd(saldoNeto) + '</span>' +
-                (t ? '<span class="cifra text-[11px] block" style="color: var(--cyan)">' + bs(saldoNeto * t) + '</span>' : '') +
-                '<span class="text-[9px] uppercase tracking-[0.16em] font-bold" style="color: var(--tenue)">te queda</span></div></div>' +
-            (liquidado ? '' :
-                '<p class="text-[11px] mb-2" style="color: var(--gris)">Cashea muestra <b>' + usd(p.saldo) + '</b> · comisión ' + esc(pctTxt()) + '%: <b>-' + usd(comision) + '</b></p>') +
-            '<div class="flex justify-between items-center gap-2 mb-2">' + chip + '<span class="text-[11px] cifra" style="color: var(--gris)">Total venta ' + usd(p.total) + '</span></div>' +
-            '<div style="height: 6px; border-radius: 9999px; background: var(--linea); overflow: hidden"><div style="height: 100%; width: ' + pct + '%; background: var(--fucsia)"></div></div>' +
-            (liquidado ? '' :
-                '<p class="text-[11px] mt-2" style="color: var(--gris)">Cuota de esta semana: <b>' + usd(neto(cuotaSiguiente(p))) + '</b> neto (Cashea muestra ' + usd(cuotaSiguiente(p)) + ')</p>' +
-                '<button type="button" data-cobrar="' + esc(p.idVenta) + '" class="btn-marca w-full mt-3 py-2.5 rounded-full text-xs"><i class="fa-solid fa-hand-holding-dollar mr-1.5"></i> Registrar cobro de Cashea</button>') +
-        '</div>';
+    function filtrarPlanes(){
+      const filtro=$('cpEstado').value, q=$('cpBuscar').value.trim().toLocaleLowerCase('es');
+      const filas=planes.filter(p=>(filtro==='todos'||(p.saldo>0?'activos':'pagados')===filtro) &&
+        [p.cliente,p.producto].join(' ').toLocaleLowerCase('es').includes(q));
+      $('cpCobrosLista').innerHTML=filas.map(cardCobro).join('')||'<p class="vacio">'+(planes.length?'No hay coincidencias.':'Aún no hay planes Cashea.')+'</p>';
     }
-
-    function renderCobros() {
-        const t = tasa();
-        const activos = planes.filter(function (p) { return p.saldo > 0; });
-        const bruto = r2(activos.reduce(function (s, p) { return s + p.saldo; }, 0));
-        const totalNeto = r2(activos.reduce(function (s, p) { return s + neto(p.saldo); }, 0));
-        const semBruto = r2(activos.reduce(function (s, p) { return s + cuotaSiguiente(p); }, 0));
-        const semNeto = r2(activos.reduce(function (s, p) { return s + neto(cuotaSiguiente(p)); }, 0));
-        $('cpTotalCobrar').textContent = usd(totalNeto);
-        $('cpTotalCobrarBs').textContent = t ? bs(totalNeto * t) : '';
-        $('cpCobroSemana').textContent = usd(semNeto);
-        $('cpCobroSemanaBs').textContent = t ? bs(semNeto * t) : '';
-        $('cpPlanesActivos').textContent = String(activos.length);
-        $('cpDesglose').innerHTML = activos.length
-            ? 'Cashea te muestra <b>' + usd(bruto) + '</b> · comisión del ' + esc(pctTxt()) + '%: <b>-' + usd(r2(bruto - totalNeto)) + '</b> · te queda <b>' + usd(totalNeto) + '</b>'
-            : 'No hay saldo pendiente con Cashea.';
-        $('cpCobrosLista').innerHTML = planes.length ? planes.map(cardCobro).join('') : '<p class="vacio">Todavía no hay ventas con plan Cashea.</p>';
+    function renderCobros(){
+      const t=tasa(), activos=planes.filter(p=>p.saldo>0);
+      // Mismo corte que el servidor. Siguiente cuota pendiente hasta el domingo de Caracas.
+      const fecha=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas'}).format(new Date());
+      const fin=new Date(fecha+'T12:00:00Z');
+      fin.setUTCDate(fin.getUTCDate()+(7-fin.getUTCDay())%7);
+      const domingo=fin.toISOString().slice(0,10);
+      const bruto=r2(activos.reduce((a,p)=>a+p.saldo,0));
+      const total=r2(activos.reduce((a,p)=>a+neto(p.saldo),0));
+      const semana=r2(activos.filter(p=>p.proximoCobro && p.proximoCobro<=domingo).reduce((a,p)=>a+neto(cuotaSiguiente(p)),0));
+      $('cpTotalCobrar').textContent=usd(total);
+      $('cpTotalCobrarBs').textContent=t?bs(total*t):'';
+      $('cpCobroSemana').textContent=usd(semana);
+      $('cpCobroSemanaBs').textContent=t?bs(semana*t):'';
+      $('cpPlanesActivos').textContent=activos.length+(activos.length===1?' activo':' activos');
+      $('cpDesglose').innerHTML=`<span>Bruto <b>${usd(bruto)}</b></span><span>Comisión estimada (${pctTxt()}%) <b>−${usd(r2(bruto-total))}</b></span>`;
+      filtrarPlanes();
     }
-
-    function cargarPlanes() {
-        return servidor('cashea_planes').then((d) => { planes = d.planes || []; renderCobros(); })
-            .catch((e) => { $('cpCobrosLista').innerHTML = '<p class="aviso-error">' + esc(e.message) + '</p>'; });
+    async function cargarPlanes(){
+      const id=++solicitud;
+      $('cpBuscar').disabled=$('cpEstado').disabled=true;
+      $('cpCobrosLista').innerHTML='<p class="vacio">Consultando planes…</p>';
+      for(const k of ['cpTotalCobrar','cpCobroSemana','cpCobroSemanaBs','cpTotalCobrarBs','cpDesglose','cpPlanesActivos']) $(k).textContent='';
+      try{
+        const d=await servidor('cashea_planes');
+        if(id!==solicitud || panel.classList.contains('hidden'))return;
+        planes=d.planes||[]; renderCobros();
+        $('cpBuscar').disabled=$('cpEstado').disabled=false;
+      }catch(e){
+        if(id===solicitud)$('cpCobrosLista').innerHTML='<p class="aviso-error">'+esc(e.message)+' <button type="button" id="cpReintentar">Reintentar</button></p>';
+      }
     }
-
-    function cobrar(idVenta) { // [VS] cobro por cuotas
-        const p = planes.find((x) => x.idVenta === idVenta);
-        if (!p) return;
-        const restantes = Math.max(1, (Number(p.cuotas) || 1) - (Number(p.cobros) || 0));
-        const montoDe = (n) => (n >= restantes ? r2(p.saldo) : r2(Math.min(p.cuotaSugerida * n, p.saldo)));
-        const opciones = [];
-        for (let n = 1; n <= restantes; n++) {
-            opciones.push('   ' + n + (n === 1 ? ' cuota  = ' : ' cuotas = ') + usd(montoDe(n)) + ' (te quedan ' + usd(neto(montoDe(n))) + ')' + (n === restantes ? '  (liquida el plan)' : ''));
+    function cobrar(idVenta){
+      const p=planes.find(x=>String(x.idVenta)===idVenta);
+      if(!p||!p.saldo||enviando||$('vsConfirm'))return;
+      const restantes=Math.max(1,p.cuotas-p.cobros);
+      const montoDe=n=>n>=restantes?r2(p.saldo):r2(Math.min(p.cuotaSugerida*n,p.saldo));
+      const dialog=document.createElement('dialog');
+      dialog.id='vsConfirm'; dialog.setAttribute('aria-labelledby','cpTitulo');
+      dialog.innerHTML=`<h2 id="cpTitulo">Registrar cobro</h2><p>${esc(p.cliente||'Cliente')} · ${esc(p.producto||'Venta')}</p>
+        <label for="cpCantidad">Cuotas recibidas</label><select id="cpCantidad" class="campo"></select>
+        <div class="cs-preview"></div><p role="alert"></p>
+        <footer><button class="btn-fantasma">Cancelar</button><button class="btn-marca">Confirmar cobro</button></footer>`;
+      document.body.append(dialog);
+      const sel=$('cpCantidad'), [cancelar,confirmar]=dialog.querySelectorAll('button');
+      for(let i=1;i<=restantes;i++)sel.add(new Option(i+(i===1?' cuota':' cuotas')+(i===restantes?' · Liquidar plan':''),i));
+      sel.onchange=()=>{
+        const monto=montoDe(+sel.value);
+        dialog.querySelector('.cs-preview').innerHTML=`<p>Bruto <b>${usd(monto)}</b></p><p>Comisión (${pctTxt()}%) <b>−${usd(r2(monto-neto(monto)))}</b></p>
+          <p>Neto estimado <b>${usd(neto(monto))}</b></p><p>Saldo bruto restante <b>${usd(r2(p.saldo-monto))}</b></p>`;
+      };
+      sel.onchange();
+      cancelar.onclick=()=>dialog.close();
+      dialog.oncancel=e=>{if(enviando)e.preventDefault()};
+      dialog.onclose=()=>dialog.remove();
+      confirmar.onclick=async()=>{
+        const n=Number(sel.value);
+        if(enviando||!Number.isInteger(n)||n<1||n>restantes)return;
+        enviando=sel.disabled=confirmar.disabled=cancelar.disabled=true;
+        confirmar.textContent='Guardando…';
+        try{
+          const d=await servidor('cashea_cobro',{idVenta,cuotas:n,nota:''});
+          $('cpMensaje').textContent='Cobro registrado por '+usd(d.cobrado??montoDe(n))+'. Saldo bruto pendiente '+usd(d.saldoPendiente)+'.';
+        }catch(e){
+          $('cpMensaje').textContent='No se pudo confirmar el cobro. Verifica el saldo antes de reintentar. '+e.message;
+        }finally{
+          enviando=false; dialog.close();
+          if(!panel.classList.contains('hidden')){
+            $('cpMensaje').hidden=false;
+            await cargarPlanes();
+            if(pantallaAccionAbierta==='cobros')$('cpMensaje').scrollIntoView({block:'center'});
+          }
         }
-        const entrada = prompt(
-            '¿A cuántas cuotas te pagó Cashea?\n' +
-            'Escribe un número del 1 al ' + restantes + ':\n\n' + opciones.join('\n'),
-            '1'
-        );
-        if (entrada === null) return;
-        const n = parseInt(String(entrada).trim(), 10);
-        if (!(n >= 1 && n <= restantes)) { alert('Escribe un número del 1 al ' + restantes + '.'); return; }
-        servidor('cashea_cobro', { idVenta: idVenta, cuotas: n, nota: '' })
-            .then((d) => {
-                alert('Cobro registrado: ' + n + (n === 1 ? ' cuota' : ' cuotas') + ' (' + usd(d.cobrado != null ? d.cobrado : montoDe(n)) + ').\nSaldo pendiente: ' + usd(d.saldoPendiente));
-                return cargarPlanes();
-            })
-            .catch((e) => alert('No se pudo registrar: ' + e.message));
+      };
+      dialog.showModal();
     }
 
     /* ======================================================================
@@ -885,7 +834,11 @@
     crearPantalla('precios', 'Lista de precios', true, HTML_PRECIOS);
     crearPantalla('cobros', 'Cobros Cashea', true, HTML_COBROS);
 
-    $('csPct').value = cfg.pct;
+    $('cpBuscar').addEventListener('input',filtrarPlanes);
+    $('cpEstado').addEventListener('change',filtrarPlanes);
+    $('cpCobrosLista').addEventListener('click',e=>{if(e.target.id==='cpReintentar')cargarPlanes()});
+    VS.restaurarPct=()=>{$('csPct').value=cfg.pct};
+    VS.restaurarPct();
     $('csModo').value = cfg.modo;
     $('csCats').addEventListener('click', (e) => {
         const b = e.target.closest('[data-cat]');

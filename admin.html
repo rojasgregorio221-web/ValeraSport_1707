@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="vs-panel">
 <head>
+    <meta charset="utf-8">
 <!-- seguridad:capa2 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: https:; connect-src 'self'; media-src 'self' blob:; frame-src 'none'; worker-src 'none'; object-src 'none'; manifest-src 'self'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <!-- sec:capa1-memoria:inicio -->
@@ -22,8 +23,8 @@
 </script>
 <!-- sec:capa2-antiframe:fin -->
 <link rel="icon" type="image/jpg" href="imagenes/logo.jpg">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#FFFFFF">
     <title>BaseCash | ValeraSport</title>
@@ -32,9 +33,9 @@
     <script integrity="sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx" crossorigin="anonymous" referrerpolicy="no-referrer" src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
     <script integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU" crossorigin="anonymous" referrerpolicy="no-referrer" src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+    
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
     <link rel="stylesheet" href="admin-app/Presentacion/estilos/base.css">
@@ -51,15 +52,18 @@
 <link rel="stylesheet" href="admin-app/Presentacion/estilos/inventario.css">
 <link rel="stylesheet" href="admin-app/Presentacion/estilos/plegables-fechas.css">
 <link rel="stylesheet" href="admin-app/Presentacion/estilos/privacidad.css">
+<link rel="stylesheet" href="interfaz/comun.css">
+<link rel="stylesheet" href="interfaz/panel.css">
+
 </head>
-<body class="antialiased min-h-screen">
+<body data-design="vs69" class="antialiased min-h-screen">
 
     <!-- ===================== ACCESO ===================== -->
     <div id="pantallaLogin" class="min-h-screen flex items-center justify-center px-5 py-10">
         <div class="w-full max-w-[400px]">
 
             <div class="flex justify-center mb-4 relative z-10">
-                <div id="logoLogin" class="logo-cristal" role="img" aria-label="ValeraSport"><span class="logo-brillo" aria-hidden="true"></span></div>
+                <div id="logoLogin" class="vs-logo" role="img" aria-label="ValeraSport"></div>
             </div>
 
             <div class="tarjeta-acceso px-6 pt-7 pb-7">
@@ -245,12 +249,12 @@
             </div>
             <div class="pantalla-cuerpo">
                 <button type="button" onclick="abrirScannerVenta()" class="btn-marca w-full py-3.5 rounded-2xl text-sm flex items-center justify-center gap-2.5">
-                    <i class="fa-solid fa-camera text-base"></i> Escanear prendas con la cámara
+                    <i class="fa-solid fa-camera text-base"></i> Escanear una prenda
                 </button>
 
                 <details class="group sub-panel p-3.5">
                     <summary class="text-xs font-semibold cursor-pointer list-none flex items-center justify-between select-none" style="color: var(--gris)">
-                        <span class="flex items-center gap-2"><i class="fa-solid fa-keyboard" style="color: var(--tenue)"></i> Sin QR a la mano: escribir la prenda</span>
+                        <span class="flex items-center gap-2"><i class="fa-solid fa-keyboard" style="color: var(--tenue)"></i> Escribir la prenda</span>
                         <i class="fa-solid fa-chevron-down text-[10px] group-open:rotate-180 transition-transform"></i>
                     </summary>
                     <div class="space-y-3 pt-4 mt-3" style="border-top: 1px solid var(--linea)">
@@ -846,7 +850,7 @@
 
     <!-- ===== Capa: Config ===== -->
 <script defer src="admin-app/Config/constantes.js"></script>
-<script defer src="admin-app/Config/version.js"></script>
+<script defer src="admin-app/Config/version.js?v=69"></script>
 <!-- ===== Capa: Seguridad ===== -->
 <script defer src="admin-app/Seguridad/sanitizar.js"></script>
 <script defer src="admin-app/Seguridad/sesion.js"></script>
@@ -891,7 +895,7 @@
 <!-- vs-core:inicio -->
 
 <script defer src="admin-app/Presentacion/assets/logo-b64.js"></script>
-<script defer src="admin-app/Presentacion/modulos/nucleo.js"></script>
+<script defer src="admin-app/Presentacion/modulos/nucleo.js?v=69"></script>
 <!-- vs-core:fin -->
 <!-- vs-venta:inicio -->
 
@@ -928,5 +932,6 @@
 <!-- sec:capa4-abuso:inicio -->
 <script defer src="admin-app/Seguridad/anti-abuso.js"></script>
 <!-- sec:capa4-abuso:fin -->
+<script defer src="interfaz/dock.js" data-vista="admin"></script>
 </body>
 </html>

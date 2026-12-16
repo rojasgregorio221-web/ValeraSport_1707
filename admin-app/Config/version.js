@@ -8,6 +8,15 @@
         // ===================================================================
         const HISTORIAL_VERSIONES = [
             {
+                numero: '6.9.0', fecha: '2026-12-16', tipo: 'Novedad',
+                titulo: 'Nuevo panel de ValeraSport',
+                cambios: [
+                    'Cambia de sección con la barra flotante.',
+                    'Consulta precios, planes y cobros desde Cashea.',
+                    'Revisa el resumen del día en Ventas.'
+                ]
+            },
+            {
                 numero: '6.8.0', fecha: '2026-11-07', tipo: 'Novedad',
                 titulo: 'Varias fotos por prenda',
                 cambios: [
